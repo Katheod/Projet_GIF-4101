@@ -1,13 +1,19 @@
 import torch.nn as nn
 import torch.optim as optim
+import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import TensorDataset, DataLoader, Dataset
 import torch
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from model_results import afficher_resultats
 
 df = pd.read_csv('SVM/data.csv')
-df.sample(5)
+#df.sample(5)
 df.drop(['id'], axis='columns', inplace=True)
 df.drop(['Unnamed: 32'], axis='columns', inplace=True)
 df.shape
@@ -16,7 +22,7 @@ df.shape
 
 df['diagnosis_ismalignant'] = df['diagnosis'].map({'M': 1, 'B': 0})
 df.drop(['diagnosis'], axis='columns', inplace=True)
-df.head(5)
+#df.head(5)
 df.isnull().sum()
 df.duplicated().sum()
 df.columns = df.columns.str.strip().str.lower().str.replace(' ', '_')
@@ -78,6 +84,9 @@ X_test_tensor = torch.tensor(X_test_scaled.to_numpy(), dtype=torch.float32)
 y_test_tensor = torch.tensor(y_test.to_numpy(), dtype=torch.float32).unsqueeze(1)
 
 epochs = 100
+train_losses = []
+test_accuracies = []
+epoch_numbers = []
 for epoch in range(epochs):
     y_pred = model(X_train_tensor)
     loss = criterion(y_pred, y_train_tensor)
@@ -86,10 +95,33 @@ for epoch in range(epochs):
     loss.backward()
     optimizer.step()
 
-    if (epoch+1) % 10 == 0:
-        with torch.no_grad():
-            y_pred_test = model(X_test_tensor)
-            y_pred_class = (torch.sigmoid(y_pred_test) > 0.5).float()
+    with torch.no_grad():
+        y_pred_test = model(X_test_tensor)
+        y_pred_class = (torch.sigmoid(y_pred_test) > 0.5).float()
+        acc = (y_pred_class == y_test_tensor).sum().item() / len(y_test_tensor)
 
-            acc = (y_pred_class == y_test_tensor).sum().item() / len(y_test_tensor)
+    train_losses.append(loss.item())
+    test_accuracies.append(acc)
+    epoch_numbers.append(epoch + 1)
+
+    if (epoch+1) % 10 == 0:
         print(f"Epoch [{epoch+1}/{epochs}], Loss: {loss.item():.4f}, Test Accuracy: {acc:.4f}")
+
+_, axes = plt.subplots(2, 1, sharex=True)
+axes[0].plot(epoch_numbers, test_accuracies, label='Test Accuracy')
+axes[0].set_ylabel('Accuracy')
+axes[0].legend()
+
+axes[1].plot(epoch_numbers, train_losses, label='Training Loss')
+axes[1].set_xlabel('Epoch')
+axes[1].set_ylabel('Loss')
+axes[1].legend()
+
+plt.tight_layout()
+plt.show()
+
+with torch.no_grad():
+    final_logits = model(X_test_tensor)
+    test_loss = criterion(final_logits, y_test_tensor).item()
+
+afficher_resultats(model.name, y_test_tensor, final_logits, test_loss)

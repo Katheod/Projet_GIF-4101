@@ -2,9 +2,14 @@ import matplotlib.pyplot as plt  # type: ignore[reportMissingModuleSource]
 import numpy as np
 import torch
 import tqdm
+import sys
+from pathlib import Path
 
 from datasets import load_dataset
 from datetime import datetime
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from model_results import afficher_resultats
 
 class MLP(torch.nn.Module):
     def __init__(self):
@@ -158,4 +163,18 @@ if __name__ == '__main__':
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     plt.savefig(f'{net.name}_{timestamp}.png')
+
+    net.eval()
+    evaluation_logits = []
+    evaluation_labels = []
+    with torch.no_grad():
+        for x, y in val_loader:
+            x = x.to(device)
+            evaluation_logits.append(net(x).cpu())
+            evaluation_labels.append(y.cpu())
+
+    evaluation_logits = torch.cat(evaluation_logits)
+    evaluation_labels = torch.cat(evaluation_labels)
+    evaluation_loss = loss_function(evaluation_logits, evaluation_labels).item()
+    afficher_resultats(net.name, evaluation_labels, evaluation_logits, evaluation_loss)
 
